@@ -22,7 +22,7 @@ namespace MiradorWorks.Settings
                 case RangeValueFormat.Multiplier:
                     // "0.##": up to N decimals, without trailing zeros (x1.5, not x1.50)
                     string pattern = decimals > 0 ? "0." + new string('#', decimals) : "0";
-                    return "x" + value.ToString(pattern, provider);
+                    return "×" + value.ToString(pattern, provider);
 
                 default:
                     return value.ToString("F" + decimals, provider);
