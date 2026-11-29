@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using UnityEngine;
 
 namespace MiradorWorks.Settings
 {
@@ -17,6 +19,8 @@ namespace MiradorWorks.Settings
         }
 
         readonly Dictionary<AudioChannel, State> states = new Dictionary<AudioChannel, State>();
+        readonly CancellationTokenSource disposed = new CancellationTokenSource();
+        bool reapplyScheduled;
 
         public static AudioChannelStates Get(SettingsContext context) =>
             context.GetOrAddService(() => new AudioChannelStates());
@@ -42,7 +46,40 @@ namespace MiradorWorks.Settings
         {
             // State is a struct: GetState returned a copy, so it has to be written back.
             states[channel] = state;
-            channel.Apply(state.Muted ? 0f : state.Volume);
+            Push(channel, state);
+            ScheduleReapply();
+        }
+
+        static void Push(AudioChannel channel, State state) => channel.Apply(state.Muted ? 0f : state.Volume);
+
+        // Risk R9: an AudioMixer ignores SetFloat calls made before it has finished initializing
+        // (e.g. in the Awake of the first scene). Applying every channel again on the next frame makes
+        // the startup values stick. Once per service is enough: later changes happen long after startup.
+        void ScheduleReapply()
+        {
+            if (reapplyScheduled || !Application.isPlaying)
+                return;
+
+            reapplyScheduled = true;
+            ReapplyNextFrameAsync(disposed.Token);
+        }
+
+        async void ReapplyNextFrameAsync(CancellationToken token)
+        {
+            try
+            {
+                await Awaitable.NextFrameAsync(token);
+            }
+            catch (OperationCanceledException)
+            {
+                return; // The service was disposed before the next frame
+            }
+
+            foreach (KeyValuePair<AudioChannel, State> pair in states)
+            {
+                if (pair.Key != null)
+                    Push(pair.Key, pair.Value);
+            }
         }
 
         public void Dispose()
