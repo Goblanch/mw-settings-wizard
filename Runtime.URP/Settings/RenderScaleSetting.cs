@@ -9,7 +9,7 @@ namespace MiradorWorks.Settings.URP
     [CreateAssetMenu(menuName = "Mirador Works/Settings/Graphics/Render Scale (URP)", fileName = "RenderScaleSetting")]
     public sealed class RenderScaleSetting : RangeSetting
     {
-        public RenderScaleSetting() : base(min: 0.5f, max: 2f, step: 0.05f, defaultValue: 1f) { }
+        public RenderScaleSetting() : base(min: 0.5f, max: 2f, step: 0.05f, defaultValue: 1f, valueFormat: RangeValueFormat.Percent, decimals: 0) { }
 
         public override bool IsSupported(SettingsContext context) =>
             UrpAssetHandle.IsUrpActive && base.IsSupported(context);

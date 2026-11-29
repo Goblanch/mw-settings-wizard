@@ -7,7 +7,7 @@ namespace MiradorWorks.Settings
     {
         [SerializeField] AudioChannel channel;
 
-        public VolumeSetting() : base(min: 0f, max: 1f, step: 0.05f, defaultValue: 1f) { }
+        public VolumeSetting() : base(min: 0f, max: 1f, step: 0.05f, defaultValue: 1f, valueFormat: RangeValueFormat.Percent, decimals: 0) { }
 
         public AudioChannel Channel => channel;
 
