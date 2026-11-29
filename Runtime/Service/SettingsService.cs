@@ -174,6 +174,29 @@ namespace MiradorWorks.Settings
         public bool HasPending(SettingDefinition setting) => GetSlot(setting).HasPending;
 
         /// <summary>
+        /// Value the player sees, by id: <c>settings.Get&lt;float&gt;("controls.mouse.sensitivity")</c>.
+        /// Throws if no setting has that id or its value is not a <typeparamref name="T"/>.
+        /// </summary>
+        public T Get<T>(string id) => GetSlot<T>(id).Current;
+
+        /// <summary>Applied value, by id. Same rules as <see cref="Get{T}(string)"/>.</summary>
+        public T GetApplied<T>(string id) => GetSlot<T>(id).Applied;
+
+        public bool TryGet<T>(string id, out T value)
+        {
+            ThrowIfNotReady();
+
+            if (id != null && slotsById.TryGetValue(id, out SettingSlot slot) && slot is SettingSlot<T> typed)
+            {
+                value = typed.Current;
+                return true;
+            }
+
+            value = default;
+            return false;
+        }
+
+        /// <summary>
         /// Sanitizes and sets a value. Immediate settings are applied and save now;
         /// deferred ones stay pending until <see cref="ApplyPending"/>.
         /// </summary>
@@ -651,6 +674,28 @@ namespace MiradorWorks.Settings
         }
 
         SettingSlot<T> GetSlot<T>(SettingDefinition<T> setting) => (SettingSlot<T>)GetSlot((SettingDefinition)setting);
+
+        SettingSlot<T> GetSlot<T>(string id)
+        {
+            ThrowIfNotReady();
+
+            if (id == null)
+                throw new ArgumentNullException(nameof(id));
+
+            if (!slotsById.TryGetValue(id, out SettingSlot slot))
+            {
+                throw new ArgumentException(
+                    $"There is no setting with id '{id}' in settings profile '{profile.name}'.");
+            }
+
+            if (!(slot is SettingSlot<T> typed))
+            {
+                throw new ArgumentException(
+                    $"Setting '{id}' holds {slot.Definition.ValueType.Name} values, not {typeof(T).Name}.", nameof(id));
+            }
+
+            return typed;
+        }
 
         void ThrowIfDisposed()
         {
