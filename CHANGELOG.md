@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Editor:** Audio category in the Default Profile (master volume and mute on a listener channel), `DefaultProfileBuilder.CreateAsset`, and a profile warning for audio settings without a working channel.
 - **Range display format:** `RangeValueFormat` (number, percent, multiplier) and decimals per `RangeSetting`, with `FormatValue` for the UI. Volume and render scale show a percentage.
 - **Read by id:** `SettingsService.Get<T>(id)`, `GetApplied<T>(id)` and `TryGet<T>(id, out value)`, so game code can read a setting without a reference to its asset.
+- **Language:** `LanguageSetting`, one option per locale in the Localization Settings, labelled in its own language. Defaults to the locale closest to the system language; a saved locale the project no longer has falls back to one of the same language. Default Profile adds it in a General category, with a profile warning when Localization is not set up.
 
 ## [0.1.0] - 2026-11-26
 
