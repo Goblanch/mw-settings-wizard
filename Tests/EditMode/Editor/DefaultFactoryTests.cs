@@ -42,10 +42,9 @@ namespace MiradorWorks.Settings.Tests.EditMode
         [TestCase("display.fps")]
         [TestCase("graphics.textures")]
         [TestCase("graphics.preset")]
-        // [T4.1] NEW
         [TestCase("audio.master")]
         [TestCase("audio.mute")]
-        // [T4.1] END
+        [TestCase("general.language")]
         public void IncludesTheCoreSettingsWithSuggestedIds(string id)
         {
             Assert.That(profile.TryGet(id, out _), Is.True);

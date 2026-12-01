@@ -3,7 +3,8 @@
     "rootNamespace": "MiradorWorks.Settings.Editor",
     "references": [
         "MiradorWorks.Settings",
-        "Unity.Localization"
+        "Unity.Localization",
+        "Unity.Localization.Editor"
     ],
     "includePlatforms": [
         "Editor"
