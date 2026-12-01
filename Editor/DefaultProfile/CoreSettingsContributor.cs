@@ -32,6 +32,9 @@ namespace MiradorWorks.Settings.Editor
                 configure: so => so.FindProperty("channel").objectReferenceValue = master);
             builder.AddSetting<MuteSetting>("audio.mute", audio,
                 configure: so => so.FindProperty("channel").objectReferenceValue = master);
+
+            SettingCategory general = builder.Category(DefaultProfileBuilder.GeneralCategory, 3);
+            builder.AddSetting<LanguageSetting>("general.language", general);
         }
     }
 }

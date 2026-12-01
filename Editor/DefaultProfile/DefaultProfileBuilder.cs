@@ -15,6 +15,7 @@ namespace MiradorWorks.Settings.Editor
         public const string DisplayCategory = "display";
         public const string GraphicsCategory = "graphics";
         public const string AudioCategory = "audio";
+        public const string GeneralCategory = "general";
         public const string Low = "low";
         public const string Medium = "medium";
         public const string High = "high";
