@@ -68,7 +68,6 @@ namespace MiradorWorks.Settings.Tests.EditMode
             Assert.That(((VSyncSetting)setting).GetDefault(new SettingsContext()), Is.True);
         }
 
-        // [T4.1] NEW
         [Test]
         public void AudioSettings_ShareAListenerChannelSavedInTheFolder()
         {
@@ -91,7 +90,6 @@ namespace MiradorWorks.Settings.Tests.EditMode
 
             Assert.That(inPresets, Is.False);
         }
-        // [T4.1] END
 
         [Test]
         public void CreatesLowMediumHighPresetsAndOneSelector()

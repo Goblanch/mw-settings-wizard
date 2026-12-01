@@ -1,6 +1,6 @@
 # MiradorWorks Settings Wizard — Manual
 
-> Versión del paquete: 0.1.0 · Unity 6000.0+ · URP 17 (opcional)
+> Versión del paquete: 0.2.0 · Unity 6000.0+ · URP 17 (opcional)
 
 Este manual explica cómo instalar el paquete, cómo usarlo en un juego y cómo ampliarlo con ajustes propios. Si quieres saber **por qué** está hecho así, consulta el [documento de diseño](DESIGN.md).
 
@@ -24,7 +24,7 @@ Este manual explica cómo instalar el paquete, cómo usarlo en un juego y cómo 
 
 ## 1. Qué es
 
-Un sistema de ajustes de juego (pantalla y gráficos) que:
+Un sistema de ajustes de juego (pantalla, gráficos, audio e idioma) que:
 
 - **Solo incluye los ajustes que eliges.** Cada juego tiene un *perfil* con sus ajustes; lo que no está en el perfil no existe.
 - **Se amplía heredando de una clase.** Un ajuste nuevo es una clase de pocas líneas, y la UI lo pinta sin cambios.
@@ -68,7 +68,8 @@ En el Project, clic derecho en la carpeta que quieras → **Create → Mirador W
 Se crea una carpeta **Game Settings** con:
 
 - un asset por cada ajuste disponible, con su id y su modo ya configurados;
-- las categorías **Display** y **Graphics**;
+- las categorías **Display**, **Graphics**, **Audio** y **General**;
+- un canal de audio **Master Channel** (usa el `AudioListener`, no necesita mixer);
 - los presets **Low**, **Medium** y **High**, y el selector de preset;
 - el **Settings Profile** que lo agrupa todo.
 
@@ -104,6 +105,24 @@ public sealed class GameBootstrap : MonoBehaviour
 - **`Dispose()`** libera lo que el servicio haya creado (por ejemplo, la copia del URP Asset).
 
 El paquete **no tiene singletons**: tú decides cómo llega el servicio a quien lo necesita. Puede ser con una referencia serializada a `GameBootstrap`, pasándolo en un método `Init(...)` o con tu contenedor de dependencias.
+
+#### Si usas el ajuste de idioma
+
+Localization carga sus idiomas de forma asíncrona. Si el servicio se inicializa antes de que termine, el ajuste de idioma **espera** a que termine, y eso puede notarse como una pausa breve al arrancar. Para evitarlo, espera a Localization antes de inicializar:
+
+```csharp
+using UnityEngine.Localization.Settings;
+
+async void Start()
+{
+    await LocalizationSettings.InitializationOperation.Task;
+
+    Settings = new SettingsService(settingsProfile, new JsonFileSettingsStorage());
+    Settings.Initialize();
+}
+```
+
+Inicializar en `Start` también evita un problema conocido del AudioMixer con los valores que recibe en `Awake`. El paquete ya lo corrige volviendo a aplicar el volumen en el siguiente frame, pero así no hace falta.
 
 ### 3.3 Muestra un menú
 
@@ -201,6 +220,9 @@ Por eso, cuando tu UI recibe un evento, el cambio ya es real.
 | Sombras | `ShadowQualitySetting` | `graphics.shadows` | Choice | Immediate | Distancia, cascadas y resolución de los shadowmaps por nivel. |
 | MSAA | `MsaaSetting` | `graphics.msaa` | Choice | Immediate | Antialiasing multisample: off, 2×, 4× u 8×. |
 | Preset | `PresetSetting` | `graphics.preset` | Choice | — | Selector de presets. |
+| Volumen | `VolumeSetting` | `audio.master` | Range | Immediate | Volumen de un canal de audio, de 0 a 100 %. |
+| Silencio | `MuteSetting` | `audio.mute` | Toggle | Immediate | Silencia un canal; al quitarlo, vuelve su volumen. |
+| Idioma | `LanguageSetting` | `general.language` | Choice | Immediate | Un idioma por cada locale de Localization. |
 
 Los tres últimos de gráficos son de URP (`MiradorWorks.Settings.URP`).
 
@@ -238,6 +260,20 @@ Los tres últimos de gráficos son de URP (`MiradorWorks.Settings.URP`).
 
 **MSAA.** Claves `off`, `2x`, `4x` y `8x`.
 
+**Volumen y silencio.** Cada uno apunta a un **canal de audio** (*Channel* en el inspector):
+
+- **Listener Channel:** controla `AudioListener.volume`, es decir, todo lo que suena. No necesita mixer.
+- **Mixer Parameter Channel:** controla un parámetro expuesto de un AudioMixer. En el mixer, selecciona el grupo, haz clic derecho sobre *Volume* → *Expose to script* y renombra el parámetro (por ejemplo `MusicVolume`). En el canal, asigna el mixer y ese nombre. El volumen se convierte a decibelios: 100 % = 0 dB, 50 % ≈ −6 dB, 0 % = −80 dB.
+
+Para tener música, efectos y voces por separado, crea un canal y un `VolumeSetting` por cada grupo del mixer. Silenciar un canal no pierde su volumen: al quitar el silencio, vuelve. Al hacer `Dispose()` del servicio, los canales vuelven a su estado original.
+
+**Idioma.**
+
+- **Opciones:** los locales de *Project Settings → Localization*. La clave es el código del locale (`es`, `en`, `es-ES`), y cada idioma aparece escrito en sí mismo ("Español", "English"), para que cualquiera encuentre el suyo.
+- **Por defecto:** el *Default Key* del inspector o, si está vacío, el idioma más parecido al del sistema.
+- **Si el idioma guardado ya no existe** (por ejemplo `es-MX`), se elige otro del mismo idioma (`es` o `es-ES`).
+- Localization también puede guardar el idioma con su *PlayerPrefs Locale Selector*. No rompe nada, porque este ajuste se aplica después y manda, pero es mejor que el idioma lo guarde un solo sistema: quita ese selector de los *Startup Locale Selectors*.
+
 ### Los ajustes de URP no modifican tu URP Asset
 
 Al primer uso, el servicio hace una **copia en memoria** del URP Asset activo y la pone como pipeline. Los ajustes modifican esa copia. Al hacer `Dispose()`, se restaura el asset original. El asset de tu proyecto nunca cambia, ni en el Editor ni en build.
@@ -260,6 +296,66 @@ settings.Set(renderScale, 0.85f);
 - **`Set` corrige el valor** si no es válido: lo limita al rango, lo ajusta al paso, o, si la opción no existe, usa la más cercana o el valor por defecto.
 - **Si el valor no cambia, `Set` no hace nada:** no aplica, no guarda y no lanza eventos.
 - **El ajuste debe estar en el perfil.** Si no, `Set` lanza `ArgumentException`.
+
+### Leer valores desde el juego
+
+El código del juego (el player, la cámara, el HUD) suele necesitar leer un ajuste sin tener una referencia a su asset. Para eso, usa el **id**:
+
+```csharp
+float sensitivity = settings.Get<float>("controls.mouse.sensitivity");
+bool invertY = settings.Get<bool>("controls.invert-y");
+
+if (settings.TryGet("gameplay.difficulty", out string difficulty)) { /* ... */ }
+```
+
+- **`Get<T>(id)`** y **`GetApplied<T>(id)`** lanzan `ArgumentException` si el id no existe o el tipo no coincide. Es un error de programación y conviene verlo cuanto antes.
+- **`TryGet<T>(id, out value)`** devuelve `false` en esos casos. Sirve para código compartido entre juegos con perfiles distintos.
+
+Para enterarse de los cambios (por ejemplo, el jugador cambia la sensibilidad en el menú de pausa), suscríbete a `ValueApplied` y **date de baja al destruirte**:
+
+```csharp
+public sealed class PlayerLook : MonoBehaviour
+{
+    const string SensitivityId = "controls.mouse.sensitivity";
+
+    SettingsService settings;
+    float sensitivity;
+
+    public void Init(SettingsService settingsService)
+    {
+        settings = settingsService;
+        sensitivity = settings.Get<float>(SensitivityId);
+        settings.ValueApplied += OnSettingApplied;
+    }
+
+    void OnSettingApplied(SettingDefinition setting)
+    {
+        if (setting.Id == SensitivityId)
+            sensitivity = settings.GetApplied<float>(SensitivityId);
+    }
+
+    void OnDestroy()
+    {
+        if (settings != null)
+            settings.ValueApplied -= OnSettingApplied;
+    }
+}
+```
+
+El player apunta al servicio y no al revés. Por eso funciona con cambios de escena: al destruirse el player, se da de baja y no queda nada colgando.
+
+**Cómo llega el servicio al player** lo decides tú: con un `Init` desde tu bootstrap, o con tu contenedor de dependencias. Con VContainer, por ejemplo:
+
+```csharp
+// In your LifetimeScope
+builder.RegisterInstance(settingsProfile);
+builder.Register<ISettingsStorage, JsonFileSettingsStorage>(Lifetime.Singleton);
+builder.Register<SettingsService>(Lifetime.Singleton);
+builder.RegisterBuildCallback(container => container.Resolve<SettingsService>().Initialize());
+
+// In the player
+[Inject] public void Construct(SettingsService settingsService) => Init(settingsService);
+```
 
 ### Cambios pendientes
 
@@ -359,12 +455,17 @@ toggle.onValueChanged.AddListener(value => settings.Set(setting, value));
 slider.minValue = setting.Min;
 slider.maxValue = setting.Max;
 slider.SetValueWithoutNotify(settings.Get(setting));
+valueText.text = setting.FormatValue(settings.Get(setting));   // "80 %", "×1.5"…
 slider.onValueChanged.AddListener(value =>
 {
     settings.Set(setting, value);
-    slider.SetValueWithoutNotify(settings.Get(setting)); // snaps to the setting's step
+    float snapped = settings.Get(setting);   // snapped to the setting's step
+    slider.SetValueWithoutNotify(snapped);
+    valueText.text = setting.FormatValue(snapped);
 });
 ```
+
+El formato (número, porcentaje o multiplicador, y los decimales) se elige en el inspector de cada ajuste. `FormatValue` usa la cultura actual. Si quieres la del idioma del juego, pásale `LocalizationSettings.SelectedLocale.Formatter`.
 
 **Desplegable:**
 
@@ -552,6 +653,20 @@ En todos los casos, los pasos son tres:
 
 El servicio lo carga, lo guarda y lo aplica, y tu UI (o el sample) lo pinta sin cambios.
 
+### 9.0 Sin código: ajustes de juego
+
+Muchos ajustes no tocan el motor: los **lee el juego** (sensibilidad, invertir Y, dificultad, tamaño de subtítulos). Para esos no hace falta escribir ninguna clase:
+
+| Menú Create | Tipo | Se configura en el inspector |
+| --- | --- | --- |
+| *Mirador Works → Settings → Game → Toggle* | `GameToggleSetting` | Valor por defecto |
+| *… → Game → Range* | `GameRangeSetting` | Mínimo, máximo, paso, valor por defecto y formato |
+| *… → Game → Choice* | `GameChoiceSetting` | Lista de opciones (clave + etiqueta localizada) y *Default Key* |
+
+Ponle un id, añádelo al perfil y léelo desde el juego (ver 6, "Leer valores desde el juego"). En un `GameChoiceSetting`, la **clave** es lo que se guarda: no la cambies después de publicar. Las etiquetas sí se pueden cambiar. El inspector del perfil avisa si hay claves vacías, repetidas o con caracteres no válidos.
+
+Escribe una clase propia (a partir de 9.1) solo cuando el ajuste tenga que **hacer** algo al aplicarse.
+
 ### 9.1 Un toggle
 
 Un ajuste de gameplay que el juego lee cuando lo necesita. No toca el motor, así que `Apply` queda vacío:
@@ -587,41 +702,27 @@ public sealed class CameraShaker : MonoBehaviour
 
 El valor por defecto se pone en el campo **Default Value** del inspector del asset.
 
-### 9.2 Un slider con su propio rango
+### 9.2 Un slider con su propio rango y formato
 
-Volumen de un canal del Audio Mixer. El audio no está incluido en el paquete, pero es un buen ejemplo de ampliación:
+Distancia de detalle (LOD bias): un ajuste global del motor, mostrado como multiplicador.
 
 ```csharp
 using MiradorWorks.Settings;
 using UnityEngine;
-using UnityEngine.Audio;
 
-[CreateAssetMenu(menuName = "My Game/Settings/Mixer Volume")]
-public sealed class MixerVolumeSetting : RangeSetting
+[CreateAssetMenu(menuName = "My Game/Settings/Detail Distance")]
+public sealed class DetailDistanceSetting : RangeSetting
 {
-    [SerializeField] AudioMixer mixer;
-    [Tooltip("Name of the exposed parameter in the Audio Mixer.")]
-    [SerializeField] string exposedParameter = "MasterVolume";
+    // Range 0.5–2 in steps of 0.25, ×1 by default, shown as "×1.5". Values saved in the asset still win.
+    public DetailDistanceSetting()
+        : base(min: 0.5f, max: 2f, step: 0.25f, defaultValue: 1f, valueFormat: RangeValueFormat.Multiplier, decimals: 2) { }
 
-    // Range 0–1 in steps of 0.05, 0.8 by default. Values saved in the asset still win.
-    public MixerVolumeSetting() : base(min: 0f, max: 1f, step: 0.05f, defaultValue: 0.8f) { }
-
-    public bool HasMixer => mixer != null;
-
-    public override void Apply(float value, SettingsApplyContext context)
-    {
-        if (mixer == null)
-            return;
-
-        // The mixer works in decibels: 0 dB = full volume, -80 dB = silence.
-        float decibels = value > 0.0001f ? Mathf.Log10(value) * 20f : -80f;
-        mixer.SetFloat(exposedParameter, decibels);
-    }
+    public override void Apply(float value, SettingsApplyContext context) => QualitySettings.lodBias = value;
 }
 ```
 
-- **El constructor con `base(...)`** fija el rango y el valor por defecto de los assets nuevos. Si después cambias los valores en el inspector, mandan los del inspector.
-- **`AudioMixer.SetFloat` no tiene efecto si se llama en el `Awake` de la primera escena.** Si usas este ajuste, inicializa el servicio en `Start`.
+- **El constructor con `base(...)`** fija el rango, el valor por defecto y el formato de los assets nuevos. Si después los cambias en el inspector, mandan los del inspector.
+- **Para otras unidades,** sobrescribe `FormatValue`. Por ejemplo, `public override string FormatValue(float value, IFormatProvider provider = null) => $"{value:0}°";` para un campo de visión.
 
 ### 9.3 Un desplegable con opciones fijas
 
@@ -842,6 +943,34 @@ RuntimeVolumeHandle handle = context.Settings.GetOrAddService(() => new RuntimeV
 - **Tus ajustes van en un assembly de runtime,** que referencie `MiradorWorks.Settings` (y `MiradorWorks.Settings.URP` si usas tipos de URP).
 - **Lo de la [sección 10](#10-extender-el-editor) va en un assembly solo de Editor,** que referencie también `MiradorWorks.Settings.Editor`.
 
+### 9.10 Un canal de audio propio
+
+Si usáis otro motor de audio, hereda de `AudioChannel`. Los `VolumeSetting` y `MuteSetting` existentes funcionan con tu canal sin cambios. Por ejemplo, un bus de FMOD (no viene en el paquete, y necesita FMOD for Unity instalado):
+
+```csharp
+using MiradorWorks.Settings;
+using UnityEngine;
+
+[CreateAssetMenu(menuName = "My Game/Settings/FMOD Bus Channel")]
+public sealed class FmodBusChannel : AudioChannel
+{
+    [SerializeField] string busPath = "bus:/Music";
+
+    public override bool IsAvailable => !string.IsNullOrEmpty(busPath);
+
+    // Receives the effective volume (0–1, mute already applied).
+    protected override void ApplyVolume(float linear01) =>
+        FMODUnity.RuntimeManager.GetBus(busPath).setVolume(linear01);
+
+    // Called when the settings service is disposed.
+    protected override void RestoreVolume() =>
+        FMODUnity.RuntimeManager.GetBus(busPath).setVolume(1f);
+}
+```
+
+- **`ApplyVolume` siempre recibe un valor entre 0 y 1,** y el silencio ya está aplicado. La clase base se encarga de las dos cosas.
+- **El estado** (volumen y silencio actuales) lo guarda el servicio, no el canal. No guardes valores en campos del canal: con Domain Reload desactivado, sobrevivirían entre sesiones de Play.
+
 ---
 
 ## 10. Extender el Editor
@@ -882,14 +1011,14 @@ using System.Collections.Generic;
 using MiradorWorks.Settings;
 using MiradorWorks.Settings.Editor;
 
-internal sealed class MixerAssignedCheck : SettingsProfileCheck
+internal sealed class EmptyRangeCheck : SettingsProfileCheck
 {
     public override void Collect(SettingsProfile profile, List<string> warnings)
     {
         foreach (SettingDefinition setting in profile.Settings)
         {
-            if (setting is MixerVolumeSetting volume && !volume.HasMixer)
-                warnings.Add($"'{volume.name}' has no Audio Mixer assigned.");
+            if (setting is RangeSetting range && range.Max <= range.Min)
+                warnings.Add($"'{range.name}' has an empty range: its slider cannot move.");
         }
     }
 }
@@ -972,6 +1101,11 @@ public sealed class CameraShakeSettingTests
 | Los ajustes no se guardan. | Error al escribir (permisos, disco). | Busca *"Could not save settings"* en la consola. |
 | Los gráficos de URP vuelven a sus valores tras cambiar de nivel de calidad. | `QualitySettings.SetQualityLevel` cambia el pipeline y deja de usarse la copia. | No cambies de nivel de calidad con el sistema activo (ver [13](#13-limitaciones)). |
 | *"Saved value … is invalid. Using the default."* | El archivo guardado tiene un valor que no se puede leer. | Es un aviso: se usa el valor por defecto y el juego sigue. |
+| El slider de volumen no cambia nada. | El canal no tiene mixer o el nombre del parámetro expuesto no coincide. | Busca *"has no exposed parameter"* en la consola. El inspector del perfil avisa de canales sin configurar. |
+| El volumen de un ajuste no aparece en el menú. | No tiene canal asignado. | Asigna un *Channel* en su inspector. |
+| El ajuste de idioma no aparece. | Localization no está configurado o tiene un solo idioma. | *Project Settings → Localization*: crea los ajustes y añade locales. El inspector del perfil lo avisa. |
+| Pausa breve al arrancar. | El ajuste de idioma espera a que Localization termine de cargar. | Espera a `LocalizationSettings.InitializationOperation` antes de `Initialize()` (ver 3.2). |
+| `Get<float>("…")` lanza *"holds Boolean values, not Single"*. | El tipo pedido no es el del ajuste. | Usa el tipo correcto: `bool` para toggles, `float` para ranges, `string` para choices. |
 
 ---
 
@@ -979,7 +1113,9 @@ public sealed class CameraShakeSettingTests
 
 Lo que no hace la v0.1.0:
 
-- **Audio y controles.** El audio se puede añadir con un ajuste propio (ver 9.2).
+- **Remapeo de controles.** Los ajustes de controles que lee el juego (sensibilidad, invertir ejes) se crean con los ajustes de juego (9.0).
+- **Audio con FMOD o Wwise:** el paquete solo trae canales de Unity, pero se puede añadir uno propio (9.10).
+- **Idioma en WebGL:** el ajuste espera a Localization de forma síncrona, y eso no funciona en WebGL. No afecta a PC.
 - **FXAA/SMAA, HDR, upscaling, sombras suaves y post-procesado.**
 - **Consolas, móvil y HDRP.** Los ajustes de pantalla se marcan como no soportados fuera de PC.
 - **Cambiar de nivel de calidad** mientras el sistema está activo: la copia del URP Asset deja de usarse.
