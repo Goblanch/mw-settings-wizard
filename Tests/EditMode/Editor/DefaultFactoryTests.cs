@@ -42,6 +42,9 @@ namespace MiradorWorks.Settings.Tests.EditMode
         [TestCase("display.fps")]
         [TestCase("graphics.textures")]
         [TestCase("graphics.preset")]
+        [TestCase("audio.master")]
+        [TestCase("audio.mute")]
+        [TestCase("general.language")]
         public void IncludesTheCoreSettingsWithSuggestedIds(string id)
         {
             Assert.That(profile.TryGet(id, out _), Is.True);
@@ -63,6 +66,29 @@ namespace MiradorWorks.Settings.Tests.EditMode
             profile.TryGet("display.vsync", out SettingDefinition setting);
 
             Assert.That(((VSyncSetting)setting).GetDefault(new SettingsContext()), Is.True);
+        }
+
+        [Test]
+        public void AudioSettings_ShareAListenerChannelSavedInTheFolder()
+        {
+            profile.TryGet("audio.master", out SettingDefinition master);
+            profile.TryGet("audio.mute", out SettingDefinition mute);
+
+            AudioChannel channel = ((VolumeSetting)master).Channel;
+
+            Assert.That(channel, Is.InstanceOf<ListenerChannel>());
+            Assert.That(((MuteSetting)mute).Channel, Is.SameAs(channel));
+            Assert.That(AssetDatabase.GetAssetPath(channel), Does.StartWith(Root + "/"));
+        }
+
+        [Test]
+        public void AudioSettings_AreNotInPresets()
+        {
+            bool inPresets = profile.Presets
+                .SelectMany(preset => preset.Entries)
+                .Any(entry => entry.Setting is IAudioChannelSetting);
+
+            Assert.That(inPresets, Is.False);
         }
 
         [Test]

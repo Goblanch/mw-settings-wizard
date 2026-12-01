@@ -2,7 +2,8 @@
     "name": "MiradorWorks.Settings",
     "rootNamespace": "MiradorWorks.Settings",
     "references": [
-        "Unity.Localization"
+        "Unity.Localization",
+        "Unity.ResourceManager"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

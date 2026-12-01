@@ -1,7 +1,7 @@
 # MiradorWorks Settings — Documento de diseño
 
-> Versión del documento: 0.4 (26 nov 2026)
-> Estado: v0.1.0 completa (núcleo, ajustes, Editor, sample y documentación).
+> Versión del documento: 0.5 (1 dic 2026)
+> Estado: v0.2.0 completa (audio, ajustes de juego, lectura por id, idioma y formato de sliders).
 > Repositorio: `mw-settings-wizard` · Package id: `com.miradorworks.settings`
 > Manual de uso: [Manual.es.md](Manual.es.md) · [Manual.md](Manual.md)
 
@@ -11,7 +11,7 @@
   - [Índice](#índice)
   - [1. Contexto y objetivos](#1-contexto-y-objetivos)
     - [Objetivos](#objetivos)
-    - [Alcance de v0.1.0](#alcance-de-v010)
+    - [Alcance](#alcance)
   - [2. Decisiones](#2-decisiones)
   - [3. Arquitectura](#3-arquitectura)
     - [3.1 Visión general](#31-visión-general)
@@ -28,7 +28,9 @@
     - [4.8 Persistencia](#48-persistencia)
     - [4.9 URP](#49-urp)
     - [4.10 Editor](#410-editor)
-  - [5. Ajustes incluidos en v0.1.0](#5-ajustes-incluidos-en-v010)
+    - [4.11 Audio](#411-audio)
+    - [4.12 Lectura por id, formato e idioma](#412-lectura-por-id-formato-e-idioma)
+  - [5. Ajustes incluidos](#5-ajustes-incluidos)
   - [6. Cómo añadir un ajuste nuevo](#6-cómo-añadir-un-ajuste-nuevo)
   - [7. Tests](#7-tests)
     - [Infraestructura](#infraestructura)
@@ -36,7 +38,10 @@
     - [PlayMode](#playmode)
     - [Manual (build)](#manual-build)
   - [8. Riesgos](#8-riesgos)
-  - [9. Hoja de ruta de v0.1.0](#9-hoja-de-ruta-de-v010)
+  - [9. Hoja de ruta](#9-hoja-de-ruta)
+    - [v0.1.0](#v010)
+    - [v0.2.0](#v020)
+    - [v0.3.0 (prevista)](#v030-prevista)
   - [10. Fuera de alcance y futuro](#10-fuera-de-alcance-y-futuro)
   - [11. Glosario](#11-glosario)
   - [12. Historial](#12-historial)
@@ -55,11 +60,12 @@ El equipo necesita un sistema de ajustes de juego reutilizable entre proyectos. 
 - **Funciona sin el sistema de guardado del equipo** y se puede conectar a él con un adaptador.
 - **Localizable** desde el primer día.
 
-### Alcance de v0.1.0
+### Alcance
 
 - Plataforma: **PC (Windows, macOS, Linux)**.
 - Render pipeline: **URP** (17.x, Unity 6.6).
-- Categoría: **gráficos y pantalla**. Audio y controles quedan fuera (ver [10](#10-fuera-de-alcance-y-futuro)).
+- **v0.1.0:** pantalla y gráficos.
+- **v0.2.0:** audio con el backend de Unity, idioma, ajustes de juego sin código y lectura por id. Remapeo de controles y otros backends de audio quedan fuera (ver [10](#10-fuera-de-alcance-y-futuro)).
 
 ---
 
@@ -100,6 +106,14 @@ El equipo necesita un sistema de ajustes de juego reutilizable entre proyectos. 
 | D31 | El Editor se amplía con dos puntos de extensión que se descubren con `TypeCache`: `SettingsProfileCheck` (avisos en el inspector del perfil) y `DefaultProfileContributor` (añade ajustes, categorías y valores de preset al perfil por defecto). El Editor del core no referencia URP; `MiradorWorks.Settings.URP.Editor` usa esos puntos para sus ajustes y para el aviso de R3. | El core del Editor no depende de URP, y cada juego amplía el Editor igual que lo hace el paquete, sin registrar nada. |
 | D32 | **Create → Mirador Works → Settings → Default Profile** crea una carpeta `Game Settings` con un asset por ajuste disponible (ids y modos sugeridos), las categorías Display y Graphics, los presets Low/Medium/High y el selector, y el perfil. | Un perfil válido en un clic, que cada juego recorta. El nombre de carpeta evita confusión con otras carpetas `Settings` del proyecto. |
 | D33 | Documentación para usuarios en `Documentation~/Manual.es.md` y `Manual.md` (ES y EN). El README resume y enlaza al manual. Este documento es solo en español y explica el porqué. | El README se lee de un vistazo; el manual cubre uso y ampliación con ejemplos; el diseño es para quien mantiene el paquete.
+| D34 | Audio: `AudioChannel` es una clase abstracta ScriptableObject que dice adónde va un volumen. El paquete trae `MixerParameterChannel` (parámetro expuesto de un AudioMixer, en dB) y `ListenerChannel` (`AudioListener.volume`). `VolumeSetting` y `MuteSetting` apuntan a un canal. | Lo que cambia entre backends es el destino, no el ajuste: un ajuste sirve para todos. Clase abstracta y no interfaz porque Unity no serializa referencias a interfaces en el inspector. FMOD queda fuera del paquete: no se puede detectar con `versionDefines` y necesitaría un define manual. Cada juego puede añadir su canal. |
+| D35 | El volumen y el silencio de cada canal viven en `AudioChannelStates`, un servicio del `SettingsService` (`GetOrAddService`) que combina ambos y restaura los canales en `Dispose`. `AudioChannel` sigue el patrón NVI: `Apply` (interno, no virtual) limita el valor a 0–1 y llama a `ApplyVolume` (protegido, abstracto). | Estado de partida en el servicio y no en el asset (D22). NVI garantiza a toda subclase un valor válido. |
+| D36 | En Play Mode, el primer uso de `AudioChannelStates` programa una segunda aplicación de todos los canales en el siguiente frame (`Awaitable.NextFrameAsync`), cancelada en `Dispose`. | R9: el AudioMixer ignora los `SetFloat` hechos antes de inicializarse. |
+| D37 | `RangeSetting` tiene un formato de visualización (`RangeValueFormat`: número, porcentaje, multiplicador) y decimales, y un `FormatValue(value, provider)` virtual. La cultura la elige la UI. | Los sliders muestran "80 %" en lugar de "0.8"; un ajuste propio puede usar otras unidades. El formato no afecta a lo guardado. |
+| D38 | Ajustes de juego: `GameToggleSetting`, `GameRangeSetting` y `GameChoiceSetting`, con `Apply` vacío, configurables en el inspector. Las opciones de `GameChoiceSetting` (clave + etiqueta) se convierten una vez y se guardan en caché, que se invalida en `OnValidate`. Sus claves siguen las reglas de `SettingId`. | Los ajustes que lee el juego (sensibilidad, dificultad) no necesitan código. Las claves son lo que se guarda, como los ids. |
+| D39 | Lectura por id: `Get<T>(id)` y `GetApplied<T>(id)` lanzan con id desconocido o tipo distinto; `TryGet<T>(id, out value)` devuelve `false`. No hay `Set` por id. | El código del juego lee sin referencia al asset. Leer es lo habitual; la UI, que escribe, ya tiene las definiciones. |
+| D40 | Ajustes de motor frente a ajustes de juego: los de motor aplican en `Apply` (el destino es global); los de juego tienen `Apply` vacío y el código del juego lee el valor y se suscribe a `ValueApplied`. Cómo llega el servicio al juego (bootstrap, VContainer…) lo decide cada equipo. | Un ScriptableObject no puede referenciar objetos de escena, y el primer `Apply` ocurre antes de que existan. Lo que vive poco (el player) apunta a lo que vive mucho (el servicio), nunca al revés. |
+| D41 | Idioma: `LanguageSetting`, una opción por locale de Localization. Clave = código del locale; etiqueta = el idioma en sí mismo. Por defecto, el más cercano al idioma del sistema. `FindClosest` busca el mismo idioma (`es-MX` → `es`). Si Localization no ha terminado de cargar, espera con `WaitForCompletion`. | Códigos estables para guardar; etiquetas legibles para cualquiera. El servicio es síncrono y el idioma tiene que estar disponible en `Initialize` (R10). |
 
 ---
 
@@ -134,9 +148,9 @@ El equipo necesita un sistema de ajustes de juego reutilizable entre proyectos. 
 
 | Assembly | Contenido | Referencias |
 | --- | --- | --- |
-| `MiradorWorks.Settings` | Core, storage, presets y ajustes independientes del pipeline. | `Unity.Localization` |
+| `MiradorWorks.Settings` | Core, storage, presets, audio, idioma y ajustes independientes del pipeline. | `Unity.Localization`, `Unity.ResourceManager` |
 | `MiradorWorks.Settings.URP` | `UrpAssetHandle` y ajustes de URP. Solo con `MW_SETTINGS_URP`. | Core, Localization, URP Runtime, Core RP Runtime |
-| `MiradorWorks.Settings.Editor` | Inspector del perfil, drawer de valores de preset, menú Default Profile y puntos de extensión (D31). | Core, Localization |
+| `MiradorWorks.Settings.Editor` | Inspector del perfil, drawer de valores de preset, menú Default Profile, puntos de extensión (D31) y checks de audio, claves e idioma. | Core, Localization, Localization Editor |
 | `MiradorWorks.Settings.URP.Editor` | Ajustes de URP en el perfil por defecto y aviso de sombras (R3). Solo Editor y con `MW_SETTINGS_URP`. | Core, URP, Editor, URP Runtime |
 | `MiradorWorks.Settings.Samples.BasicMenu` | Sample `BasicMenu` (en `Samples~`, se compila al importarlo). | Core, Localization, TextMeshPro, UGUI |
 | `MiradorWorks.Settings.Tests.EditMode` | Tests EditMode. | Core, Editor, Localization, Test Framework |
@@ -152,14 +166,18 @@ mw-settings-wizard/
 ├── Documentation~/             DESIGN.md · Manual.es.md · Manual.md
 ├── Runtime/
 │   ├── Core/                   SettingDefinition(T), SettingId, SettingCategory, SettingsProfile, SettingsContext, ApplyMode
-│   │   └── Types/              ToggleSetting, RangeSetting, ChoiceSetting, ChoiceOption
+│   │   └── Types/              ToggleSetting, RangeSetting (+ RangeValueFormat, RangeFormatting), ChoiceSetting, ChoiceOption
 │   ├── Applying/               SettingsApplyContext, IApplyBatch, DisplayBatch
+│   ├── Audio/                  AudioChannel, MixerParameterChannel, ListenerChannel, AudioChannelStates, AudioVolume
 │   ├── Storage/                SettingsData, ISettingsStorage, JsonFileSettingsStorage, InMemorySettingsStorage
 │   ├── Service/                SettingsService, SettingSlot, ConfirmationRequest
 │   ├── Presets/                SettingsPreset, PresetSetting
 │   └── Settings/
 │       ├── Display/            DisplayModeSetting, ResolutionSetting, VSyncSetting, FrameRateLimitSetting (+ helpers)
-│       └── Graphics/           TextureQualitySetting
+│       ├── Graphics/           TextureQualitySetting
+│       ├── Audio/              VolumeSetting, MuteSetting
+│       ├── Game/               GameToggleSetting, GameRangeSetting, GameChoiceSetting
+│       └── General/            LanguageSetting (+ LanguageNames)
 ├── Runtime.URP/                UrpAssetHandle
 │   └── Settings/               RenderScaleSetting, ShadowQualitySetting, MsaaSetting
 ├── Editor/                     SettingsProfileEditor, SettingsProfileCheck, PresetEntryDrawer
@@ -379,9 +397,41 @@ public sealed class DefaultProfileBuilder
 - **Valores de preset:** el drawer muestra toggle, slider o desplegable según el tipo base del ajuste; con otros tipos, el texto serializado.
 - **Default Profile:** ver D32. El selector de preset se coloca antes de los ajustes de gráficos.
 
+### 4.11 Audio
+
+```csharp
+public abstract class AudioChannel : ScriptableObject
+{
+    public virtual bool IsAvailable { get; }                 // false: settings using it are unsupported
+    protected abstract void ApplyVolume(float linear01);     // effective volume, 0–1, mute included
+    protected abstract void RestoreVolume();                 // on service Dispose
+}
+
+public sealed class VolumeSetting : RangeSetting { public AudioChannel Channel { get; } }   // 0–1, percent
+public sealed class MuteSetting : ToggleSetting { public AudioChannel Channel { get; } }
+```
+
+`AudioChannelStates` (interno, servicio del `SettingsService`): volumen y silencio por canal, valor efectivo = silencio ? 0 : volumen. Conversión a dB en `AudioVolume.ToDecibels` (≤ 0.0001 → −80 dB).
+
+### 4.12 Lectura por id, formato e idioma
+
+```csharp
+// SettingsService
+public T Get<T>(string id);
+public T GetApplied<T>(string id);
+public bool TryGet<T>(string id, out T value);
+
+// RangeSetting
+public RangeValueFormat ValueFormat { get; }             // Number, Percent, Multiplier
+public int Decimals { get; }
+public virtual string FormatValue(float value, IFormatProvider provider = null);
+
+// LanguageSetting : ChoiceSetting — keys are locale codes
+```
+
 ---
 
-## 5. Ajustes incluidos en v0.1.0
+## 5. Ajustes incluidos
 
 | Ajuste | Clase | Id sugerido | Modo sugerido | API | Notas |
 | --- | --- | --- | --- | --- | --- |
@@ -394,8 +444,13 @@ public sealed class DefaultProfileBuilder
 | Calidad de sombras | `ShadowQualitySetting` | `graphics.shadows` | Immediate | `shadowDistance`, `shadowCascadeCount`, `mainLightShadowmapResolution`, `additionalLightsShadowmapResolution` de la copia | Niveles editables `off`/`low`/`medium`/`high`; `off` = distancia 0. Por defecto, el último nivel. |
 | Antialiasing (MSAA) | `MsaaSetting` | `graphics.msaa` | Immediate | `msaaSampleCount` de la copia | `off`/`2x`/`4x`/`8x`. |
 | Preset | `PresetSetting` | `graphics.preset` | — | servicio | Derivado (D13). |
+| Volumen | `VolumeSetting` | `audio.master` | Immediate | Canal de audio (D34) | 0–1 mostrado en %. El Default Profile lo conecta a un `ListenerChannel`. |
+| Silencio | `MuteSetting` | `audio.mute` | Immediate | Canal de audio | Combina con el volumen del mismo canal (D35). |
+| Idioma | `LanguageSetting` | `general.language` | Immediate | `LocalizationSettings.SelectedLocale` | D41. Categoría General. |
 
 Los ids sugeridos son los que pone el menú Default Profile (D32). Cada juego puede cambiarlos antes de su primera release; después, no.
+
+Además, los ajustes de juego (D38) no aparecen en el Default Profile: cada juego crea los suyos.
 
 ---
 
@@ -434,15 +489,15 @@ Ejemplos completos de cada caso (slider, desplegable, tipo propio, lotes, Editor
 
 ### EditMode
 
-Tipos base (serialización, sanitize, cultura), `SettingId`, perfil y validación de presets, `SettingsData` y los dos storages (con carpeta temporal), el servicio (inmediato y diferido, reset, guardado agrupado, ids desconocidos, aislamiento de fallos), contexto y lotes, presets, lógica de pantalla (`DisplayModes`, `ResolutionOptions`), opciones del límite de FPS y de las texturas. Editor: el perfil por defecto que crea `DefaultProfileFactory` es válido y contiene los ajustes y presets esperados (en `Assets/__MwSettingsTests`, que se borra al terminar).
+Tipos base (serialización, sanitize, cultura), `SettingId`, perfil y validación de presets, `SettingsData` y los dos storages (con carpeta temporal), el servicio (inmediato y diferido, reset, guardado agrupado, ids desconocidos, aislamiento de fallos), contexto y lotes, presets, lógica de pantalla (`DisplayModes`, `ResolutionOptions`), opciones del límite de FPS y de las texturas. Editor: el perfil por defecto que crea `DefaultProfileFactory` es válido y contiene los ajustes y presets esperados (en `Assets/__MwSettingsTests`, que se borra al terminar). Audio: conversión a dB, volumen y silencio con un canal falso, restauración en `Dispose`, ajustes sin canal. Formato de `RangeSetting` (con cultura invariante y española). Ajustes de juego y el check de claves. Lectura por id. Idioma: coincidencia de códigos y etiquetas (`LanguageNames`).
 
 ### PlayMode
 
-Confirmación (confirmar, cancelar, timeout con `timeScale = 0`, sustitución, `Dispose`), ajustes que tocan `QualitySettings` y `Application`, y `UrpAssetHandle` (crea su propio URP Asset en el `SetUp`).
+Confirmación (confirmar, cancelar, timeout con `timeScale = 0`, sustitución, `Dispose`), ajustes que tocan `QualitySettings` y `Application`, y `UrpAssetHandle` (crea su propio URP Asset en el `SetUp`). `ListenerChannel` y la segunda aplicación de `AudioChannelStates` en el siguiente frame (R9).
 
 ### Manual (build)
 
-Modo de pantalla, resolución, confirmación y VSync: el Editor no los aplica de verdad y el CI no tiene pantalla. Se prueban en el sandbox con un script `OnGUI` de depuración. El sample `BasicMenu` se prueba a mano importándolo en el sandbox.
+Modo de pantalla, resolución, confirmación y VSync: el Editor no los aplica de verdad y el CI no tiene pantalla. Se prueban en el sandbox con un script `OnGUI` de depuración. El sample `BasicMenu` se prueba a mano importándolo en el sandbox. `MixerParameterChannel` (un AudioMixer no se puede crear por código) y `LanguageSetting` (el proyecto del CI no tiene Localization configurado): se prueban a mano en el sandbox.
 
 ---
 
@@ -458,10 +513,14 @@ Modo de pantalla, resolución, confirmación y VSync: el Editor no los aplica de
 | R6 | `Screen.SetResolution` se aplica al final del frame. | **Resuelto**: el temporizador empieza un frame después. |
 | R7 | Cambiar de nivel de calidad (`QualitySettings.SetQualityLevel`) sustituye el pipeline y la copia deja de usarse. | No cambiar de nivel con este sistema activo. `Dispose` no restaura si el pipeline ya no es la copia. A futuro: escuchar el cambio de nivel y volver a aplicar. |
 | R8 | El VSync y `Screen.SetResolution` no tienen efecto en el Editor. | Pruebas manuales en build. |
+| R9 | `AudioMixer.SetFloat` no tiene efecto si se llama antes de que el mixer termine de inicializarse (por ejemplo, en el `Awake` de la primera escena). | **Resuelto** (29 nov 2026), comprobado en el sandbox: D36. |
+| R10 | Localization carga sus locales de forma asíncrona y el servicio es síncrono. | `LanguageSetting` espera con `WaitForCompletion` (válido en PC, no en WebGL). El manual recomienda esperar a `InitializationOperation` antes de `Initialize()`. |
 
 ---
 
-## 9. Hoja de ruta de v0.1.0
+## 9. Hoja de ruta
+
+### v0.1.0
 
 | Tarea | Descripción | Estado |
 | --- | --- | --- |
@@ -484,11 +543,28 @@ Modo de pantalla, resolución, confirmación y VSync: el Editor no los aplica de
 | T3.2 | Sample `BasicMenu` (UGUI y TextMeshPro, prefabs y escena de demo). | ✅ |
 | T3.3 | Manual (ES + EN), README, este documento y release `v0.1.0`. | ✅ |
 
+### v0.2.0
+
+| Tarea | Descripción | Estado |
+| --- | --- | --- |
+| T4.1 | Audio: canales, volumen y silencio. R9. | ✅ |
+| T4.2 | Formato de `RangeSetting`. | ✅ |
+| T4.3 | Ajustes de juego y check de claves. | ✅ |
+| T4.4 | Lectura por id. | ✅ |
+| T4.5 | Idioma. R10. | ✅ |
+| T4.6 | Manual, README, este documento y release `v0.2.0`. | ✅ |
+
+### v0.3.0 (prevista)
+
+Lo que salga al integrarlo en un juego, R7 (cambio de nivel de calidad), HDR de render, filtro de upscaling, ventana de depuración en Play Mode y avisos de checks también en el inspector de cada ajuste.
+
 ---
 
 ## 10. Fuera de alcance y futuro
 
-- **Audio:** un assembly por backend (`Settings.Audio.Unity`, `Settings.Audio.FMOD`) cuando el equipo elija.
+- **Audio con FMOD o Wwise:** como canal propio de cada juego (D34). Un assembly opcional necesitaría un define manual.
+- **HDR de salida** (pantallas HDR): detección del monitor, nits y tonemapping. Mucho trabajo; el HDR de render va en v0.3.
+- **Formato de los sliders con la cultura del idioma del juego,** en el sample.
 - **Controles:** remapeo con Input System, probablemente en un paquete aparte.
 - **FXAA/SMAA, HDR, upscaling filter:** van por cámara o tienen implicaciones de rendimiento; necesitan un servicio de cámaras.
 - **Sombras suaves, post-procesado, brillo/gamma.**
@@ -512,9 +588,11 @@ Modo de pantalla, resolución, confirmación y VSync: el Editor no los aplica de
 | Lote | Objeto que junta los cambios de varios ajustes para aplicarlos al motor de una vez. |
 | Preset | Conjunto de valores con nombre (Bajo, Alto…). |
 | Composition root | Punto del juego donde se crean y conectan los servicios. |
-| Check | Clase del Editor que añade avisos al inspector del perfil (`SettingsProfileCheck`).
-| Contributor | Clase del Editor que añade ajustes al perfil por defecto (`DefaultProfileContributor`).
+| Check | Clase del Editor que añade avisos al inspector del perfil (`SettingsProfileCheck`). |
+| Contributor | Clase del Editor que añade ajustes al perfil por defecto (`DefaultProfileContributor`). |
 | Instalación | `https://github.com/Goblanch/mw-settings-wizard.git#v0.1.0` en el Package Manager. |
+| Canal de audio | Asset que dice adónde va un volumen (`AudioChannel`): un parámetro del mixer, el listener o el de un backend propio. |
+| Ajuste de juego | Ajuste que no aplica nada al motor: lo lee el código del juego (D38, D40). |
 
 ---
 
@@ -526,3 +604,4 @@ Modo de pantalla, resolución, confirmación y VSync: el Editor no los aplica de
 | 0.2 | 2026-11-24 | Diseño actualizado con lo implementado en T1–T2.2: D3–D5, D7, D8, D10–D14, D16, D18 y D22 revisadas; nuevas D26–D30. Especificación reescrita según el código. R1 y R6 resueltos; nuevos R7 y R8. Estado en la hoja de ruta. |
 | 0.3 | 2026-11-24 | Ajustes de URP en la sección 5, R1 cerrado también para el pipeline, T2 completa. |
 | 0.4 | 2026-11-26 | Editor, sample y documentación: D24 revisada; nuevas D31–D33; sección 4.10; assemblies y estructura del repo actualizados; R3 mitigado; R5 revisado (la tabla de localización pasa a futuro); T3 completa. |
+| 0.5 | 2026-12-01 | v0.2.0: nuevas D34–D41 (audio, formato, ajustes de juego, lectura por id, motor frente a juego, idioma); secciones 4.11 y 4.12; assemblies y estructura actualizados; R9 resuelto y nuevo R10; hoja de ruta de v0.2.0 y v0.3.0. |
