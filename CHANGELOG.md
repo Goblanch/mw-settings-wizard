@@ -7,13 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
 ### Added
 
 - **Audio:** `AudioChannel` (where a volume goes) with `MixerParameterChannel` (exposed AudioMixer parameter, in decibels) and `ListenerChannel` (`AudioListener.volume`), plus `VolumeSetting` and `MuteSetting`. Channels are restored when the settings service is disposed.
 - **Editor:** Audio category in the Default Profile (master volume and mute on a listener channel), `DefaultProfileBuilder.CreateAsset`, and a profile warning for audio settings without a working channel.
 - **Range display format:** `RangeValueFormat` (number, percent, multiplier) and decimals per `RangeSetting`, with `FormatValue` for the UI. Volume and render scale show a percentage.
+- **Game settings:** `GameToggleSetting`, `GameRangeSetting` and `GameChoiceSetting` (options with key and localized label set in the inspector) for values the game reads itself, created from the Create menu without code. Profile warning for empty, duplicated or invalid choice keys.
 - **Read by id:** `SettingsService.Get<T>(id)`, `GetApplied<T>(id)` and `TryGet<T>(id, out value)`, so game code can read a setting without a reference to its asset.
 - **Language:** `LanguageSetting`, one option per locale in the Localization Settings, labelled in its own language. Defaults to the locale closest to the system language; a saved locale the project no longer has falls back to one of the same language. Default Profile adds it in a General category, with a profile warning when Localization is not set up.
+- **Documentation:** manual sections for audio, game settings, reading by id, language and custom audio channels; design document 0.5.
+
+### Changed
+
+- Default Profile adds Audio and General categories.
+- Basic Menu slider rows show values with the setting's format.
+- `package.json` includes repository, license, documentation and changelog links.
+
+### Fixed
+
+- Audio channel volumes are applied again on the next frame, so an AudioMixer keeps the values set before it finished initializing.
 
 ## [0.1.0] - 2026-11-26
 
@@ -35,5 +49,6 @@ First release.
 - **Documentation:** user manual (Spanish and English), design document, README (Spanish and English) and this changelog.
 - **CI:** GameCI workflow running EditMode and PlayMode tests on a dedicated URP test project.
 
-[Unreleased]: https://github.com/Goblanch/mw-settings-wizard/compare/v0.1.0...develop
+[Unreleased]: https://github.com/Goblanch/mw-settings-wizard/compare/v0.2.0...develop
+[0.2.0]: https://github.com/Goblanch/mw-settings-wizard/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Goblanch/mw-settings-wizard/releases/tag/v0.1.0

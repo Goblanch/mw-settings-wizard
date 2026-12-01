@@ -1,16 +1,27 @@
 {
     "name": "com.miradorworks.settings",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "displayName": "MiradorWorks Settings Wizard",
-    "description": "Modular game settings system: pick only the settings your game needs, add your own by inheriting from a base class, and connect any save system. Includes display and URP graphics settings.",
+    "description": "Modular game settings system: pick only the settings your game needs, add your own by inheriting from a base class, and connect any save system. Includes display, URP graphics, audio and language settings.",
     "unity": "6000.0",
+    "license": "MIT",
     "author": {
-        "name": "Mirador Works"
+        "name": "Mirador Works",
+        "url": "https://github.com/Goblanch"
     },
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/Goblanch/mw-settings-wizard.git"
+    },
+    "documentationUrl": "https://github.com/Goblanch/mw-settings-wizard/blob/main/Documentation~/Manual.md",
+    "changelogUrl": "https://github.com/Goblanch/mw-settings-wizard/blob/main/CHANGELOG.md",
+    "licensesUrl": "https://github.com/Goblanch/mw-settings-wizard/blob/main/LICENSE",
     "keywords": [
         "settings",
         "options",
         "graphics",
+        "audio",
+        "localization",
         "urp",
         "miradorworks"
     ],
